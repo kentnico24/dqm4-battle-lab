@@ -5,7 +5,7 @@ const caps=[0,3,5,10,20,35,50,70,85,100];
 function rates(f){const diverse=f.slice(2).length===4&&f.slice(2).every(Boolean)&&new Set(f.slice(2)).size===4;return Array.from({length:6},(_,i)=>((diverse?4:0)+f.reduce((a,v,j)=>a+(flags[v]?.[i]||0)*(j<2?4:2),0))/100)}
 function solve(D,q,config={}){
 const begin=Date.now(),deadline=config.ms||10000,M=new Map(D.monsters.map(x=>[x.id,x])),S=new Map(D.skills.map(x=>[x.id,x])),T=M.get(q.target),goals=q.skills,conditions=(q.bonuses||[]).filter(x=>Number.isInteger(x.stat)&&x.stat>=0&&x.stat<6&&[1,2].includes(x.mode));
-if(!T||goals.length!==3||new Set(goals).size!==3||goals.some(x=>!S.has(x)))return{error:"異なる3スキルを選択してください"};
+if(!T||goals.length>3||new Set(goals).size!==goals.length||goals.some(x=>!S.has(x)))return{error:"異なる3スキルを選択してください"};
 if(new Set(conditions.map(x=>x.stat)).size!==conditions.length)return{error:"異なる能力を選んでください"};
 const parOK=f=>conditions.every(x=>flags[f]?.[x.stat]===1),gpOK=f=>conditions.filter(x=>x.mode===2).every(x=>flags[f]?.[x.stat]===1),needGP=conditions.some(x=>x.mode===2);
 const want=new Set(goals);let change=true;while(change){change=false;for(const e of D.evo)if(want.has(e.c))for(const k of e.p)if(!want.has(k)){want.add(k);change=true}}
