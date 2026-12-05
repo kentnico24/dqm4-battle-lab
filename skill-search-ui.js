@@ -35,7 +35,7 @@ function detail(id,scroll){
  if(s.evo.length){out+='<p>次のいずれかの組み合わせを満たして配合し、子の継承候補から選択してください。</p>'+s.evo.map((p,i)=>'<div class="panel" style="padding:10px;margin:8px 0"><small>条件 '+(i+1)+'</small><div>'+p.map(t=>link(t)+' <b>'+ (S.get(t)?.max??"未確認")+' SP</b>').join(' ＋ ')+'</div><small>各スキルの親2体合計SPを最大にする（同じスキルは合算可）。</small></div>').join("")}else out+='<p class="muted">進化元の登録なし。</p>';
  if(s.next.length)out+='<h3>進化先</h3><div>'+s.next.map(link).join(" ")+'</div><small>進化先を選ぶと、その進化条件を表示します。</small>';
  out+='<h3 style="margin-top:18px">入手候補</h3>';
- if(s.holders.length)out+='<p><b>固有スキル所持モンスター（'+s.holders.length+'種）</b></p><div>'+s.holders.map(x=>'<span class="tag">'+esc(M.get(x)?.n||"不明")+'</span>').join("")+'</div>';
+ if(s.holders.length)out+='<p><b>固有スキル所持モンスター（'+s.holders.length+'種）</b></p><div>'+s.holders.map(x=>'<span class="tag">'+DQM4MonsterIcons.html(M.get(x)||"不明")+'</span>').join("")+'</div>';
  if(s.egg)out+='<p>卵限定フラグあり（公開DB）</p>';
  if(s.scroll)out+='<p>証の登録：'+esc(s.scroll)+'（入手可否・入手先は別途確認）</p>';
  if(!s.holders.length&&!s.scroll&&!s.egg&&!s.evo.length)out+='<p class="muted">入手経路データ未登録。</p>';
