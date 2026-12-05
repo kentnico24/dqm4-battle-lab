@@ -1,7 +1,7 @@
 
 (function(root){
 function solve(D,query,config={}){
- const start=Date.now(),limit=config.ms||6500,cap=config.operations||2500000;let ops=0,stopped=false,changed=false;
+ const start=Date.now(),limit=config.ms||12000,cap=config.operations||40000000;let ops=0,stopped=false,changed=false;
  const M=new Map(D.monsters.map(x=>[x.id,x])),S=new Map(D.skills.map(x=>[x.id,x])),goal=query.skills;
  if(goal.length!==3||new Set(goal).size!==3||!M.has(query.target)||goal.some(x=>!S.has(x)))throw Error("異なる3スキルを選択してください");
  const wanted=new Set(goal);let more=true;while(more){more=false;for(const e of D.evo)if(wanted.has(e.c))for(const p of e.p)if(!wanted.has(p)){wanted.add(p);more=true}}
@@ -20,7 +20,7 @@ function solve(D,query,config={}){
  const quadPairs=new Map();for(const r of quads)for(let j=0;j<4;j+=2){const p=r.p.slice(j,j+2),k=p.join(",");if(!quadPairs.has(k))quadPairs.set(k,{p,recipes:pairs.filter(x=>(matches(x.p[0],p[0])&&matches(x.p[1],p[1]))||(matches(x.p[1],p[0])&&matches(x.p[0],p[1])))})}
  let rounds=0,complete=false;const active=()=>{if(++ops>cap||((ops&1023)===0&&Date.now()-start>limit))stopped=true;return !stopped};
  function combine(left,right,c,dest,kind="pair"){
-  const innate=bit(M.get(c).skill);
+  const innate=bit(M.get(c)?.skill);
   for(const a of left.values())for(const b of right.values()){
    if(!active())return;
    const cost=a.cost+b.cost+1,goalCost=maps.get(query.target).get(goalMask)?.cost??Infinity;if(cost>goalCost)continue;
@@ -36,7 +36,7 @@ function solve(D,query,config={}){
   for(const r of pairs){if(stopped)break;combine(new Map(get(r.p[0])),new Map(get(r.p[1])),r.c,maps.get(r.c))}
   if(stopped)break;
   const intermediates=new Map();
-  for(const [k,q] of quadPairs){if(stopped)break;const z=new Map();for(const r of q.recipes){if(stopped)break;const temporary=new Map();const before=changed;combine(new Map(maps.get(q.p[0])||[]),new Map(maps.get(q.p[1])||[]),r.c,temporary);changed=before;for(const [m,p] of temporary){const old=z.get(m);if(!old||p.cost<old.cost)z.set(m,p)}}intermediates.set(k,z)}
+  for(const [k,q] of quadPairs){if(stopped)break;const z=new Map();for(const r of q.recipes){if(stopped)break;const temporary=new Map();const before=changed;combine(new Map(maps.get(q.p[0])||[]),new Map(maps.get(q.p[1])||[]),r.c,temporary);changed=before;for(const [m,p] of temporary){const old=z.get(m);if(!old||p.cost<old.cost)z.set(m,p)}}if(!q.recipes.length){const before=changed;combine(new Map(maps.get(q.p[0])||[]),new Map(maps.get(q.p[1])||[]),null,z,'intermediate');changed=before}intermediates.set(k,z)}
   for(const r of quads){if(stopped)break;combine(intermediates.get(r.p.slice(0,2).join(","))||new Map(),intermediates.get(r.p.slice(2).join(","))||new Map(),r.c,maps.get(r.c),"quad")}
   const answer=maps.get(query.target).get(goalMask);if(answer&&answer.cost<=1){complete=true;break}if(!changed){complete=true;break}
  }
