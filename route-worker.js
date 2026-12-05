@@ -1,0 +1,1 @@
+importScripts("./route-data.js","route-core.js");self.onmessage=e=>{try{self.postMessage(self.DQM4Route.solve(self.DQM4_ROUTE_DATA,e.data))}catch(err){self.postMessage({error:String(err.message||err)})}};
