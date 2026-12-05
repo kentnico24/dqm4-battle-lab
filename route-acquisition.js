@@ -9,7 +9,7 @@ function plan(D,q,config={}){
  const diagnostics={special,post,conflict,blocked:conflict?blocked.map(x=>({stat:x.stat,mode:x.mode,name:names[x.stat]})):[],targetFamily:root.DQM4Pedigree.familyNames[target.family],collab:target.no>573};
  if(conflict)return {plan:null,heuristic:true,complete:false,stopped:false,baseCount:D.monsters.filter(m=>q.source==="all"||m.places.length||(q.source==="owned"&&m.id===target.id)).length,closure:all.length,diagnostics,missing:[]};
  const query={...q,skills:goal};let r=root.DQM4Pedigree.solve(D,query,config);
- if(!r.plan&&!r.error&&!b.length&&!post.length&&root.DQM4Route){const old=root.DQM4Route.solve(D,query,{ms:8000,operations:40000000});if(old.plan)r=old}
+ if(!r.plan&&!r.error&&!b.length&&!q.ancestors?.some(Boolean)&&!post.length&&root.DQM4Route){const old=root.DQM4Route.solve(D,query,{ms:8000,operations:40000000});if(old.plan)r=old}
  if(r.plan&&post.length&&!goal.every(id=>r.plan.skills.includes(id)))return{error:"遺伝と証の組み合わせを検証できませんでした。"};
  r.diagnostics=diagnostics;r.postProof=post;r.missing=(r.missing||[]).filter(id=>!special.some(s=>s.id===id));if(post.length)r.scrollAlternative=null;return r;
 }

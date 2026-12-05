@@ -7,6 +7,7 @@ function solve(D,q,config={}){
 const begin=Date.now(),deadline=config.ms||10000,M=new Map(D.monsters.map(x=>[x.id,x])),S=new Map(D.skills.map(x=>[x.id,x])),T=M.get(q.target),goals=q.skills,conditions=(q.bonuses||[]).filter(x=>Number.isInteger(x.stat)&&x.stat>=0&&x.stat<6&&[1,2].includes(x.mode));
 if(!T||goals.length>3||new Set(goals).size!==goals.length||goals.some(x=>!S.has(x)))return{error:"異なる3スキルを選択してください"};
 if(new Set(conditions.map(x=>x.stat)).size!==conditions.length)return{error:"異なる能力を選んでください"};
+const requested=Array.from({length:6},(_,i)=>Math.max(0,familyNames.indexOf(q.ancestors?.[i]||""))),exactFamily=requested.some(Boolean);const fits=(p,i)=>!requested[i]||family(p||{})===requested[i];
 const parOK=f=>conditions.every(x=>flags[f]?.[x.stat]===1),gpOK=f=>conditions.filter(x=>x.mode===2).every(x=>flags[f]?.[x.stat]===1),needGP=conditions.some(x=>x.mode===2);
 const want=new Set(goals);let change=true;while(change){change=false;for(const e of D.evo)if(want.has(e.c))for(const k of e.p)if(!want.has(k)){want.add(k);change=true}}
 if(want.size>24)return{error:"進化条件が多すぎます。条件を減らしてください。"};
@@ -42,9 +43,43 @@ function get(sel,filter=()=>true){if(M.has(sel)){if(!filter(M.get(sel).family))r
 const s=selectors.get(sel);if(!s||!filter(s.family))return new Map();if(s.rank===10)return famMaps.get(s.family);let z=new Map();for(const id of members.get(sel)||[]){const p=owned.get(id);if(p)put(z,p);if(exact.has(id))for(const p of exact.get(id).values())put(z,p)}for(const p of famMaps.get(s.family).values())if(M.get(p.id).rank===s.rank)put(z,p);return z}
 let best=null,ops=0,timeout=false;function active(){if((++ops&2047)===0&&Date.now()-begin>deadline)timeout=true;return !timeout}
 function compare(a,b){if(!b)return true;if(a.cost!==b.cost)return a.cost<b.cost;const ra=rates(ancestry(a)),rb=rates(ancestry(b));const score=r=>conditions.reduce((n,x)=>n+r[x.stat],0);return score(ra)>score(rb)+1e-9||(Math.abs(score(ra)-score(rb))<1e-9&&better(a,b))}
-function finish(a,b,id=T.id,kind="pair"){if(!parOK(family(a))||!parOK(family(b)))return;const anc=[a.a,a.b,b.a,b.b];if(needGP&&anc.some(p=>!p||!gpOK(family(p))))return;if(best&&a.cost+b.cost+1>best.cost)return;if((pool(a,b,id)&goalMask)!==goalMask)return;const p=make(a,b,id,goalMask,kind);if(compare(p,best))best=p}
-function merge(left,right,dest,id=null,kind="same",budget=Infinity){const memo=new Map();let changed=false;for(const a of left.values())for(const b of right.values()){if(!active())return changed;const c=id??a.id,cost=a.cost+b.cost+1;if(cost>budget)continue;const v=pool(a,b,c);const k=c+":"+v;if((memo.get(k)??Infinity)<cost)continue;memo.set(k,cost);for(const sub of options(v)){const old=dest.get(sub);if(old&&old.cost<cost)continue;changed=put(dest,make(a,b,c,sub,kind))||changed}}return changed}
-function checkFinal(){
+function finish(a,b,id=T.id,kind="pair"){if(!parOK(family(a))||!parOK(family(b)))return;const anc=[a.a,a.b,b.a,b.b];if(exactFamily&&![a,b,...anc].every(fits))return;if(needGP&&anc.some(p=>!p||!gpOK(family(p))))return;if(best&&a.cost+b.cost+1>best.cost)return;if((pool(a,b,id)&goalMask)!==goalMask)return;const p=make(a,b,id,goalMask,kind);if(compare(p,best))best=p}
+function merge(left,right,dest,id=null,kind="same",budget=Infinity,reverse=false){const memo=new Map();let changed=false;for(const a of left.values())for(const b of right.values()){if(!active())return changed;const c=id??a.id,cost=a.cost+b.cost+1;if(cost>budget)continue;const v=pool(a,b,c);const k=c+":"+v;if((memo.get(k)??Infinity)<cost)continue;memo.set(k,cost);for(const sub of options(v)){const old=dest.get(sub);if(old&&old.cost<cost)continue;changed=put(dest,reverse?make(b,a,c,sub,kind):make(a,b,c,sub,kind))||changed}}return changed}
+function checkExact(){
+ const budget=best?best.cost-1:14,accept=(f,i)=>!requested[i]||f===requested[i];
+ const familyPool=i=>compact([...famMaps].filter(([f])=>accept(f,i)).map(x=>x[1]));
+ function slot(side){
+  const at=side,ga=2+2*side,gb=ga+1,byId=new Map(),byFamily=new Map(),byRank=new Map();
+  const map=(dict,key)=>{if(!dict.has(key))dict.set(key,new Map());return dict.get(key)};
+  function add(p){if(!fits(p,at)||!fits(p.a,ga)||!fits(p.b,gb))return;put(map(byId,p.id),p);put(map(byFamily,family(p)),p);put(map(byRank,family(p)+":"+M.get(p.id).rank),p)}
+  for(const p of owned.values())add(p);for(const m of [...famMaps.values(),...exact.values()])for(const p of m.values())add(p);
+  if(requested[ga]||requested[gb]){
+   const left=familyPool(ga),right=familyPool(gb);
+   for(let f=1;f<=8&&!timeout;f++)if(accept(f,at)){
+    const list=[famMaps.get(f),...([...exact].filter(([id])=>M.get(id).family===f).map(x=>x[1]))];
+    for(const candidates of list){const z=new Map();if(accept(f,ga))merge(candidates,right,z,null,"same",budget);for(const p of z.values())add(p);
+     const zz=new Map();if(accept(f,gb))merge(candidates,left,zz,null,"same",budget,true);for(const p of zz.values())add(p)}
+   }
+   for(const r of pairs){if(timeout)break;if(!accept(M.get(r.c).family,at))continue;for(const [x,y] of [r.p,r.p.slice().reverse()]){const a=get(x,f=>accept(f,ga)),b=get(y,f=>accept(f,gb));if(!a.size||!b.size)continue;const z=new Map();merge(a,b,z,r.c,"pair",budget);for(const p of z.values())add(p)}}
+  }
+  return {any:compact([...byFamily.values()]),get(sel){if(M.has(sel))return byId.get(sel)||new Map();const s=selectors.get(sel);return s?(s.rank===10?byFamily.get(s.family):byRank.get(s.family+":"+s.rank))||new Map():new Map()}};
+ }
+ const L=slot(0),R=slot(1);
+ function finalMerge(a,b,kind){for(const x of a.values())for(const y of b.values()){if(!active())return;finish(x,y,T.id,kind)}}
+ finalMerge(L.get(T.id),R.any,"same");finalMerge(L.any,R.get(T.id),"same");
+ for(const r of targetPairs){if(timeout)break;finalMerge(L.get(r.p[0]),R.get(r.p[1]),"pair");finalMerge(L.get(r.p[1]),R.get(r.p[0]),"pair")}
+ for(const r of targetQuads){if(timeout)break;const [a,b,c,d]=r.p;
+  for(const groups of [[[a,b],[c,d]],[[c,d],[a,b]]]){
+   const z=groups.map((pair,side)=>{const out=new Map(),ga=2+side*2,gb=ga+1;for(const [x,y] of [pair,pair.slice().reverse()]){
+    if(!accept(M.get(x)?.family,ga)||!accept(M.get(y)?.family,gb))continue;
+    const children=new Set([x,y,...pairs.filter(p=>(match(p.p[0],x)&&match(p.p[1],y))||(match(p.p[1],x)&&match(p.p[0],y))).map(p=>p.c)]);
+    for(const id of children){if(!accept(M.get(id).family,side))continue;const tmp=new Map();merge(get(x),get(y),tmp,id,id===x||id===y?"same":"pair",budget);for(const p of tmp.values())put(out,p)}
+   }return out});finalMerge(z[0],z[1],"quad")
+  }
+ }
+}
+
+function checkFinal(){if(exactFamily){checkExact();return}
 const normal=compact([...famMaps].filter(([f])=>parOK(f)).map(x=>x[1]));
 let parentsByFamily=famMaps,parentsExact=exact;
 if(needGP){
