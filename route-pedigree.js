@@ -17,26 +17,31 @@ const sources=D.monsters.filter(m=>q.source==="all"||m.places.length||(q.source=
 const sourceIds=new Set(sources.map(m=>m.id)),selectors=new Map(D.selectors.map(x=>[x.id,x])),members=new Map(D.selectors.map(s=>[s.id,D.monsters.filter(m=>m.family===s.family&&(s.rank===10||s.rank===m.rank)).map(m=>m.id)]));
 const match=(s,id)=>s===id||(members.get(s)||[]).includes(id);
 const pairs=D.recipes.filter(r=>r.p.length===2&&!r.plus),quads=D.recipes.filter(r=>r.p.length===4&&!r.plus),targetPairs=pairs.filter(r=>r.c===T.id),targetQuads=quads.filter(r=>r.c===T.id);
-const owned=new Map();function source(m){const actual=[m.skill];if(m.extra&&m.places.length)actual.push(m.extra);return {id:m.id,mask:mask(actual),actual,cost:0,kind:"source",where:m.places[0]||"",owned:!m.places.length,plus:0}}
+// Among equal synthesis counts prefer fewer scarce, unscoutable and high-rank starting materials.
+const burden=m=>[m.no>573?1:0,m.places.length?0:1,m.rank||10];
+const sumBurden=(a,b)=>a.map((v,i)=>v+b[i]);
+const cmpBurden=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0};
+const better=(a,b)=>!b||a.cost<b.cost||(a.cost===b.cost&&(cmpBurden(a.burden,b.burden)<0||(cmpBurden(a.burden,b.burden)===0&&a.plus>b.plus)));
+const owned=new Map();function source(m){const actual=[m.skill];if(m.extra&&m.places.length)actual.push(m.extra);return {id:m.id,mask:mask(actual),actual,cost:0,kind:"source",where:m.places[0]||"",owned:!m.places.length,plus:0,burden:burden(m)}}
 for(const m of sources)owned.set(m.id,source(m));
-function make(a,b,id,k,kind="pair"){const union=a.mask|b.mask,innate=bit(M.get(id).skill);const ev=evolution.filter(e=>(k&e.b)&&!(union&e.b)&&!(innate&e.b)&&(union&e.req)===e.req).filter((e,i,l)=>l.findIndex(x=>x.id===e.id)===i).map(e=>({id:e.id,from:e.from}));return{id,mask:k,cost:a.cost+b.cost+1,kind,a,b,evolved:ev,plus:Math.min(caps[M.get(id).rank]||100,Math.max(a.plus||0,b.plus||0)+20)}}
+function make(a,b,id,k,kind="pair"){const union=a.mask|b.mask,innate=bit(M.get(id).skill);const ev=evolution.filter(e=>(k&e.b)&&!(union&e.b)&&!(innate&e.b)&&(union&e.req)===e.req).filter((e,i,l)=>l.findIndex(x=>x.id===e.id)===i).map(e=>({id:e.id,from:e.from}));return{id,mask:k,cost:a.cost+b.cost+1,kind,a,b,evolved:ev,burden:sumBurden(a.burden,b.burden),plus:Math.min(caps[M.get(id).rank]||100,Math.max(a.plus||0,b.plus||0)+20)}}
 function pool(a,b,id){let v=a.mask|b.mask|bit(M.get(id).skill);const u=a.mask|b.mask;for(const e of evolution)if((u&e.req)===e.req)v|=e.b;return v}
-function cheapest(sel){if(M.has(sel))return owned.get(sel);let out;for(const id of members.get(sel)||[]){const p=owned.get(id);if(p&&(!out||p.cost<out.cost))out=p}return out}
-function acquire(id,a,b,kind){if(!a||!b)return false;const cost=a.cost+b.cost+1;if(owned.has(id)&&owned.get(id).cost<=cost)return false;const k=options(pool(a,b,id)).slice().sort((x,y)=>pc(y&goalMask)-pc(x&goalMask))[0];owned.set(id,make(a,b,id,k,kind));return true}
+function cheapest(sel){if(M.has(sel))return owned.get(sel);let out;for(const id of members.get(sel)||[]){const p=owned.get(id);if(p&&better(p,out))out=p}return out}
+function acquire(id,a,b,kind){if(!a||!b)return false;const cost=a.cost+b.cost+1;if(owned.has(id)&&owned.get(id).cost<cost)return false;const k=options(pool(a,b,id)).slice().sort((x,y)=>pc(y&goalMask)-pc(x&goalMask))[0];const plan=make(a,b,id,k,kind);if(!better(plan,owned.get(id)))return false;owned.set(id,plan);return true}
 for(let i=0;i<24;i++){let changed=false;for(const r of pairs)changed=acquire(r.c,cheapest(r.p[0]),cheapest(r.p[1]),"pair")||changed;for(const r of quads){const p=r.p.map(id=>owned.get(id));if(p.every(Boolean)){const a=make(p[0],p[1],p[0].id,options(pool(p[0],p[1],p[0].id))[0],"same"),b=make(p[2],p[3],p[2].id,options(pool(p[2],p[3],p[2].id))[0],"same");changed=acquire(r.c,a,b,"quad")||changed}}if(!changed)break}
 const family=p=>M.get(p.id)?.family||0;
 const ancestry=p=>[family(p.a||{}),family(p.b||{}),family(p.a?.a||{}),family(p.a?.b||{}),family(p.b?.a||{}),family(p.b?.b||{})];
 const famMaps=new Map(Array.from({length:8},(_,i)=>[i+1,new Map()])),exact=new Map();
 const tracked=new Set([T.id]);for(const r of [...targetPairs,...targetQuads])for(const id of r.p)if(M.has(id))tracked.add(id);
 for(const id of [...tracked])for(const r of pairs.filter(x=>x.c===id))for(const p of r.p)if(M.has(p))tracked.add(p);
-function put(map,p){const old=map.get(p.mask);if(!old||old.cost>p.cost||(old.cost===p.cost&&p.plus>old.plus)){map.set(p.mask,p);return true}return false}
+function put(map,p){const old=map.get(p.mask);if(better(p,old)){map.set(p.mask,p);return true}return false}
 for(const id of tracked)exact.set(id,new Map());
 for(const p of owned.values()){put(famMaps.get(family(p)),p);if(exact.has(p.id))put(exact.get(p.id),p)}
 function compact(maps){const z=new Map();for(const m of maps)for(const p of m.values())put(z,p);return z}
 function get(sel,filter=()=>true){if(M.has(sel)){if(!filter(M.get(sel).family))return new Map();const m=exact.get(sel);return m||new Map(owned.has(sel)?[[owned.get(sel).mask,owned.get(sel)]]:[])}
 const s=selectors.get(sel);if(!s||!filter(s.family))return new Map();if(s.rank===10)return famMaps.get(s.family);let z=new Map();for(const id of members.get(sel)||[]){const p=owned.get(id);if(p)put(z,p);if(exact.has(id))for(const p of exact.get(id).values())put(z,p)}for(const p of famMaps.get(s.family).values())if(M.get(p.id).rank===s.rank)put(z,p);return z}
 let best=null,ops=0,timeout=false;function active(){if((++ops&2047)===0&&Date.now()-begin>deadline)timeout=true;return !timeout}
-function compare(a,b){if(!b)return true;if(a.cost!==b.cost)return a.cost<b.cost;const ra=rates(ancestry(a)),rb=rates(ancestry(b));const score=r=>conditions.reduce((n,x)=>n+r[x.stat],0);return score(ra)>score(rb)+1e-9||(Math.abs(score(ra)-score(rb))<1e-9&&a.plus>b.plus)}
+function compare(a,b){if(!b)return true;if(a.cost!==b.cost)return a.cost<b.cost;const ra=rates(ancestry(a)),rb=rates(ancestry(b));const score=r=>conditions.reduce((n,x)=>n+r[x.stat],0);return score(ra)>score(rb)+1e-9||(Math.abs(score(ra)-score(rb))<1e-9&&better(a,b))}
 function finish(a,b,id=T.id,kind="pair"){if(!parOK(family(a))||!parOK(family(b)))return;const anc=[a.a,a.b,b.a,b.b];if(needGP&&anc.some(p=>!p||!gpOK(family(p))))return;if(best&&a.cost+b.cost+1>best.cost)return;if((pool(a,b,id)&goalMask)!==goalMask)return;const p=make(a,b,id,goalMask,kind);if(compare(p,best))best=p}
 function merge(left,right,dest,id=null,kind="same",budget=Infinity){const memo=new Map();let changed=false;for(const a of left.values())for(const b of right.values()){if(!active())return changed;const c=id??a.id,cost=a.cost+b.cost+1;if(cost>budget)continue;const v=pool(a,b,c);const k=c+":"+v;if((memo.get(k)??Infinity)<cost)continue;memo.set(k,cost);for(const sub of options(v)){const old=dest.get(sub);if(old&&old.cost<cost)continue;changed=put(dest,make(a,b,c,sub,kind))||changed}}return changed}
 function checkFinal(){
@@ -63,7 +68,7 @@ for(const [id,m] of exact){if(timeout)break;changed=merge(new Map(m),global,m,id
 for(const r of pairs.filter(x=>tracked.has(x.c))){if(timeout)break;const z=exact.get(r.c);changed=merge(new Map(get(r.p[0])),new Map(get(r.p[1])),z,r.c,"pair",budget)||changed;for(const p of z.values())put(famMaps.get(family(p)),p)}
 if(!timeout)checkFinal();if(!changed)break;
 }
-function serialize(p){return{id:p.id,skills:decode(p.mask),cost:p.cost,kind:p.kind,actual:p.actual,where:p.where,owned:p.owned,evolved:p.evolved,plus:p.plus,a:p.a?serialize(p.a):null,b:p.b?serialize(p.b):null}}
+function serialize(p){return{id:p.id,skills:decode(p.mask),cost:p.cost,kind:p.kind,actual:p.actual,where:p.where,owned:p.owned,evolved:p.evolved,plus:p.plus,burden:p.burden,a:p.a?serialize(p.a):null,b:p.b?serialize(p.b):null}}
 const scrollAlternative=goals.filter(x=>x!==T.skill).every(x=>S.get(x).scroll)?goals.filter(x=>x!==T.skill).map(x=>S.get(x).scroll):null;
 const f=best?ancestry(best):null;return{plan:best?serialize(best):null,complete:false,stopped:timeout,heuristic:true,baseCount:sourceIds.size,closure:want.size,scrollAlternative,missing:goals.filter(x=>!D.monsters.some(m=>m.skill===x||m.extra===x)&&!D.evo.some(e=>e.c===x)),pedigree:f?{families:f,names:f.map(x=>familyNames[x]||"不明"),rates:rates(f),maxPlus:caps[T.rank],routePlus:best.plus,conditions,diverse:f.slice(2).every(Boolean)&&new Set(f.slice(2)).size===4}:null,ops};
 }
