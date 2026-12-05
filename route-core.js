@@ -18,13 +18,13 @@ function solve(D,query,config={}){
  for(const m of base){const initial=[m.skill];if(m.places.length&&m.extra)initial.push(m.extra);for(const k of subsets(mask(initial)))add(maps.get(m.id),{id:m.id,mask:k,cost:0,kind:"source",actual:initial,where:m.places[0]||"",owned:!m.places.length})}
  const pairs=D.recipes.filter(r=>r.p.length===2&&!r.plus),quads=D.recipes.filter(r=>r.p.length===4&&!r.plus);
  const quadPairs=new Map();for(const r of quads)for(let j=0;j<4;j+=2){const p=r.p.slice(j,j+2),k=p.join(",");if(!quadPairs.has(k))quadPairs.set(k,{p,recipes:pairs.filter(x=>(matches(x.p[0],p[0])&&matches(x.p[1],p[1]))||(matches(x.p[1],p[0])&&matches(x.p[0],p[1])))})}
- let rounds=0,complete=false;const active=()=>{if(++ops>cap||((ops&1023)===0&&Date.now()-start>limit))stopped=true;return !stopped};
- function combine(left,right,c,dest,kind="pair"){
+ let rounds=0,complete=false;const pairMemo=new Map();const active=()=>{if(++ops>cap||((ops&1023)===0&&Date.now()-start>limit))stopped=true;return !stopped};
+ function combine(left,right,c,dest,kind="pair",memo=new Map()){
   const innate=bit(M.get(c)?.skill);
   for(const a of left.values())for(const b of right.values()){
    if(!active())return;
    const cost=a.cost+b.cost+1,goalCost=maps.get(query.target).get(goalMask)?.cost??Infinity;if(cost>goalCost)continue;
-   const union=a.mask|b.mask;let pool=union|innate;
+   const union=a.mask|b.mask;if((memo.get(union)??Infinity)<=cost)continue;memo.set(union,cost);let pool=union|innate;
    for(const e of evol)if((union&e.p)===e.p)pool|=e.c;
    for(const k of subsets(pool)){if(!active())return;const old=dest.get(k);if(old&&old.cost<=cost)continue;const evolved=evol.filter(e=>(k&e.c)&&!(union&e.c)&&!(innate&e.c)&&(union&e.p)===e.p).filter((e,i,arr)=>arr.findIndex(z=>z.c===e.c)===i).map(e=>({id:e.id,from:e.source}));
     add(dest,{id:c,mask:k,cost,kind,a,b,evolved});
@@ -33,7 +33,7 @@ function solve(D,query,config={}){
  }
  for(rounds=1;rounds<=18&&!stopped;rounds++){
   changed=false;const groups=new Map();function get(sel){if(maps.has(sel))return maps.get(sel);if(!groups.has(sel)){const z=new Map();for(const id of members.get(sel)||[])for(const p of maps.get(id).values()){const old=z.get(p.mask);if(!old||p.cost<old.cost)z.set(p.mask,p)}groups.set(sel,z)}return groups.get(sel)}
-  for(const r of pairs){if(stopped)break;combine(new Map(get(r.p[0])),new Map(get(r.p[1])),r.c,maps.get(r.c))}
+  for(const r of pairs){if(stopped)break;const k=r.id??r.c+":"+r.p.join(",");if(!pairMemo.has(k))pairMemo.set(k,new Map());combine(new Map(get(r.p[0])),new Map(get(r.p[1])),r.c,maps.get(r.c),"pair",pairMemo.get(k))}
   if(stopped)break;
   const intermediates=new Map();
   for(const [k,q] of quadPairs){if(stopped)break;const z=new Map();for(const r of q.recipes){if(stopped)break;const temporary=new Map();const before=changed;combine(new Map(maps.get(q.p[0])||[]),new Map(maps.get(q.p[1])||[]),r.c,temporary);changed=before;for(const [m,p] of temporary){const old=z.get(m);if(!old||p.cost<old.cost)z.set(m,p)}}if(!q.recipes.length){const before=changed;combine(new Map(maps.get(q.p[0])||[]),new Map(maps.get(q.p[1])||[]),null,z,'intermediate');changed=before}intermediates.set(k,z)}
