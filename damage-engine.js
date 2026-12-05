@@ -13,7 +13,7 @@ function battleDamage(m,a,d,settings){
  const at=uniq(a.traits),dt=uniq(d.traits),af=familyName(d.family),sameFamily=at.includes(af+"キラー"),superFamily=at.includes("超"+af+"キラー");
  const buffs=[];let factor=1;const apply=(name,mult)=>{factor*=mult;buffs.push(name+" ×"+Number(mult.toFixed(3)))};
  let element="無属性",res=0,rawRes=0,guard=0,br=0;
- if(m.attrs.length){const choices=m.attrs.map(el=>{const i=attrs.indexOf(el);const guard=(d.addTraits||[]).reduce((s,t)=>s+(normalize(t)===el+"ガード大"?25:normalize(t)===el+"ガード小"?10:0),0);const br=Math.max(at.includes(el+"ブレイク大")?25:0,at.includes(el+"ブレイク小")?10:0)+(at.includes("全ガードブレイク")?10:0)+(superFamily?10:sameFamily?5:0);const raw=d.res[i];return{el,raw,guard,br,res:raw+guard-br+settings.resStage*25}});choices.sort((x,y)=>x.res-y.res);({el:element,raw:rawRes,guard,br,res}=choices[0]);}
+ if(m.attrs.length){const choices=m.attrs.map(el=>{const i=attrs.indexOf(el);const guard=(d.guardTraits||d.addTraits||[]).reduce((s,t)=>s+(normalize(t)===el+"ガード大"?25:normalize(t)===el+"ガード小"?10:0),0);const br=Math.max(at.includes(el+"ブレイク大")?25:0,at.includes(el+"ブレイク小")?10:0)+(at.includes("全ガードブレイク")?10:0)+(superFamily?10:sameFamily?5:0);const raw=d.res[i];return{el,raw,guard,br,res:raw+guard-br+settings.resStage*25}});choices.sort((x,y)=>x.res-y.res);({el:element,raw:rawRes,guard,br,res}=choices[0]);}
  let low,high;const atk=a.stats[2]*statBuff(settings.atkStage,.25),def=d.stats[3]*statBuff(settings.defStage,.4),wis=a.stats[5]*statBuff(settings.wisStage,.4);
  if(m.type==="attack"){let mult=m.mul;if(m.family)mult*=familyName(m.family)===af?(m.corHi??1):(m.corLo??1);const center=Math.max(1,atk/2-def/4)*mult;low=center*.9375;high=center*1.0625;}
  if(m.type==="spell"){const center=m.lo+(m.hi-m.lo)*clamp((wis-m.wm)/(m.wx-m.wm),0,1);low=center*.95;high=center*1.05;}
@@ -59,7 +59,7 @@ function readSide(p){if(val(p+"Monster")==="")return null;const id=+val(p+"Monst
  [0,2,3,5].forEach(i=>{const x=val(p+"Actual"+i);if(x!==""&&Number.isFinite(+x))stats[i]=Math.max(0,+x)});
  el(p+"Traits").innerHTML='<small>固有特性</small><div>'+native.map(n=>'<span class="tag">'+esc(n)+'</span>').join("")+'</div>'+(addTraits.length?'<small>追加特性</small><div>'+addTraits.map(n=>'<span class="tag">'+esc(n)+'</span>').join("")+'</div>':"");
  el(p+"Stats").innerHTML=stats.map((v,i)=>'<div class="stat"><small>'+labels[i]+'</small><b>'+v+'</b></div>').join("");
- return {name:m.n,family:m.family,size,stats,traits:all,addTraits,res:m.r,skills};
+ const guardTraits=[...skillTraits,...upgrades.filter(n=>!native.includes(normalize(n)))].map(normalize);return {name:m.n,family:m.family,size,stats,traits:all,addTraits,guardTraits,res:m.r,skills};
 }
 let lastMoves="";
 function damageRender(){
@@ -86,8 +86,8 @@ function damageRender(){
  el("damageCompare").querySelectorAll(".damage-pick").forEach(b=>b.addEventListener("click",()=>{moveSelect.value=b.dataset.move;damageRender();output.scrollIntoView({block:"start",behavior:"smooth"})}));
 }
 window.initDamage=function(){
- if(!dataset){el("damageResult").textContent="ダメージDBの読込失敗。再読み込みしてください。";return}
+ if(!dataset||!window.DQM4_EQUIPMENT){el("damageResult").textContent="ダメージ・装備DBの読込失敗。再読み込みしてください。";return}
  renderSide("da","攻撃側",0);renderSide("dd","防御側",1);["damageAtkBuff","damageDefBuff","damageWisBuff","damageResBuff"].forEach(id=>el(id).innerHTML=stageOpts());el("damageSkillList").innerHTML=[...new Set([...(window.DQM4_DATA?.talents||[]),...Object.keys(dataset.talents)])].map(x=>opt(x)).join("");el("damageLevel").innerHTML=[100,99,90,80,70,60,50,40,30,20,10,1].map(n=>opt(n)).join("");el("damageRound").innerHTML=[1,2,3,4,5,6,7,8,9,10].map(n=>opt(n)).join("");el("damageUses").innerHTML=[1,2,3,4,5,6,8,10].map(n=>opt(n)).join("");el("damage").addEventListener("change",damageRender);el("damageQuery").addEventListener("input",damageRender);refreshParty();damageRender();
 };
-window.refreshDamage=function(){if(el("daMonster")){refreshParty();damageRender()}};
+window.refreshDamage=function(){if(el("daMonster")&&dataset){refreshParty();damageRender()}};
 })();
