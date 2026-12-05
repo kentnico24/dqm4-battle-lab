@@ -1,20 +1,20 @@
 
 (function(root){
 function solve(D,query,config={}){
- const start=Date.now(),limit=config.ms||12000,cap=config.operations||40000000;let ops=0,stopped=false,changed=false;
+ const start=Date.now(),limit=config.ms||30000,cap=config.operations||120000000;let ops=0,stopped=false,changed=false;
  const M=new Map(D.monsters.map(x=>[x.id,x])),S=new Map(D.skills.map(x=>[x.id,x])),goal=query.skills;
  if(goal.length!==3||new Set(goal).size!==3||!M.has(query.target)||goal.some(x=>!S.has(x)))throw Error("異なる3スキルを選択してください");
  const wanted=new Set(goal);let more=true;while(more){more=false;for(const e of D.evo)if(wanted.has(e.c))for(const p of e.p)if(!wanted.has(p)){wanted.add(p);more=true}}
  if(wanted.size>27)return{error:"必要な進化スキルが多すぎます。条件を変えて検索してください。"};
  const keys=[...wanted],bits=new Map(keys.map((x,i)=>[x,1<<i])),bit=x=>bits.get(x)||0,mask=arr=>arr.reduce((m,x)=>m|bit(x),0),goalMask=mask(goal),decode=m=>keys.filter(x=>m&bit(x)),count=x=>{let n=0;while(x){x&=x-1;n++}return n};
  const evol=D.evo.filter(x=>wanted.has(x.c)&&x.p.every(p=>wanted.has(p))).map(x=>({c:bit(x.c),p:mask(x.p),source:x.p,id:x.c}));
- const subsetCache=new Map();function subsets(v){if(subsetCache.has(v))return subsetCache.get(v);const a=[];for(let x=v;x;x=(x-1)&v)if(count(x)<=3)a.push(x);a.push(0);if(subsetCache.size<20000)subsetCache.set(v,a);return a}
+ const subsetCache=new Map();function subsets(v){if(subsetCache.has(v))return subsetCache.get(v);const a=[];for(let x=v;x;x=(x-1)&v)if(count(x)===Math.min(3,count(v)))a.push(x);if(!v)a.push(0);if(subsetCache.size<20000)subsetCache.set(v,a);return a}
  const maps=new Map(D.monsters.map(m=>[m.id,new Map()]));const selectMap=new Map(D.selectors.map(x=>[x.id,x]));
  const members=new Map();for(const s of D.selectors)members.set(s.id,D.monsters.filter(m=>m.family===s.family&&(s.rank===10||m.rank===s.rank)).map(m=>m.id));
  const matches=(sel,id)=>sel===id||(members.get(sel)||[]).includes(id);
  const base= query.source==="all"?D.monsters:D.monsters.filter(m=>m.places.length||(query.source==="owned"&&m.id===query.target));
  const baseIds=new Set(base.map(m=>m.id));
- function add(dest,plan){const old=dest.get(plan.mask);if(!old||old.cost>plan.cost){dest.set(plan.mask,plan);changed=true;return true}return false}
+ function add(dest,plan){const old=dest.get(plan.mask);if(old&&old.cost<=plan.cost)return false;for(const [k,p] of dest)if((k&plan.mask)===plan.mask&&p.cost<=plan.cost)return false;for(const [k,p] of dest)if((k&plan.mask)===k&&p.cost>=plan.cost)dest.delete(k);dest.set(plan.mask,plan);changed=true;return true}
  for(const m of base){const initial=[m.skill];if(m.places.length&&m.extra)initial.push(m.extra);for(const k of subsets(mask(initial)))add(maps.get(m.id),{id:m.id,mask:k,cost:0,kind:"source",actual:initial,where:m.places[0]||"",owned:!m.places.length})}
  const pairs=D.recipes.filter(r=>r.p.length===2&&!r.plus),quads=D.recipes.filter(r=>r.p.length===4&&!r.plus);
  const quadPairs=new Map();for(const r of quads)for(let j=0;j<4;j+=2){const p=r.p.slice(j,j+2),k=p.join(",");if(!quadPairs.has(k))quadPairs.set(k,{p,recipes:pairs.filter(x=>(matches(x.p[0],p[0])&&matches(x.p[1],p[1]))||(matches(x.p[1],p[0])&&matches(x.p[0],p[1])))})}

@@ -1,1 +1,1 @@
-importScripts("./route-data.js","route-core.js");self.onmessage=e=>{try{self.postMessage(self.DQM4Route.solve(self.DQM4_ROUTE_DATA,e.data))}catch(err){self.postMessage({error:String(err.message||err)})}};
+importScripts("./route-data.js","route-core.js","route-cached.js");self.onmessage=e=>{try{const q=e.data,k=[q.source,q.target,...q.skills.slice().sort((a,b)=>a-b)].join(":");const cached=self.DQM4_ROUTE_CACHE[k];self.postMessage(cached||self.DQM4Route.solve(self.DQM4_ROUTE_DATA,q))}catch(err){self.postMessage({error:String(err.message||err)})}};
