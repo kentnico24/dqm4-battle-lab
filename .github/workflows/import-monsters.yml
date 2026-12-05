@@ -1,6 +1,8 @@
 name: Validate monster data
 on:
   workflow_dispatch:
+  push:
+    paths: ['monsters.js', 'index.html', '.github/workflows/import-monsters.yml']
 permissions:
   contents: read
 jobs:
@@ -8,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m json.tool monsters.json > /dev/null
+      - run: node -e 'global.window={}; require("./monsters.js"); const r=window.DQM4_DATA.rows; if(r.length!==580 || new Set(r.map(x=>x.n)).size!==580 || !r.every(x=>x.s.length===6 && x.s.every(Number.isFinite) && x.r.length===19 && x.r.every(Number.isFinite) && x.t.length===3 && x.l.length===3 && x.skill)) process.exit(1); console.log(r.length+" monsters verified");'
