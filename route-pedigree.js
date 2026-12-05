@@ -17,7 +17,7 @@ const sources=D.monsters.filter(m=>q.source==="all"||m.places.length||(q.source=
 const sourceIds=new Set(sources.map(m=>m.id)),selectors=new Map(D.selectors.map(x=>[x.id,x])),members=new Map(D.selectors.map(s=>[s.id,D.monsters.filter(m=>m.family===s.family&&(s.rank===10||s.rank===m.rank)).map(m=>m.id)]));
 const match=(s,id)=>s===id||(members.get(s)||[]).includes(id);
 const pairs=D.recipes.filter(r=>r.p.length===2&&!r.plus),quads=D.recipes.filter(r=>r.p.length===4&&!r.plus),targetPairs=pairs.filter(r=>r.c===T.id),targetQuads=quads.filter(r=>r.c===T.id);
-const owned=new Map();function source(m){const actual=[m.skill];if(m.extra&&(m.places.length||q.source==="all"))actual.push(m.extra);return {id:m.id,mask:mask(actual),actual,cost:0,kind:"source",where:m.places[0]||"",owned:!m.places.length,plus:0}}
+const owned=new Map();function source(m){const actual=[m.skill];if(m.extra&&m.places.length)actual.push(m.extra);return {id:m.id,mask:mask(actual),actual,cost:0,kind:"source",where:m.places[0]||"",owned:!m.places.length,plus:0}}
 for(const m of sources)owned.set(m.id,source(m));
 function make(a,b,id,k,kind="pair"){const union=a.mask|b.mask,innate=bit(M.get(id).skill);const ev=evolution.filter(e=>(k&e.b)&&!(union&e.b)&&!(innate&e.b)&&(union&e.req)===e.req).filter((e,i,l)=>l.findIndex(x=>x.id===e.id)===i).map(e=>({id:e.id,from:e.from}));return{id,mask:k,cost:a.cost+b.cost+1,kind,a,b,evolved:ev,plus:Math.min(caps[M.get(id).rank]||100,Math.max(a.plus||0,b.plus||0)+20)}}
 function pool(a,b,id){let v=a.mask|b.mask|bit(M.get(id).skill);const u=a.mask|b.mask;for(const e of evolution)if((u&e.req)===e.req)v|=e.b;return v}
