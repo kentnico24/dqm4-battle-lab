@@ -19,7 +19,7 @@ const sourceIds=new Set(sources.map(m=>m.id)),selectors=new Map(D.selectors.map(
 const match=(s,id)=>s===id||(members.get(s)||[]).includes(id);
 const pairs=D.recipes.filter(r=>r.p.length===2&&!r.plus),quads=D.recipes.filter(r=>r.p.length===4&&!r.plus),targetPairs=pairs.filter(r=>r.c===T.id),targetQuads=quads.filter(r=>r.c===T.id);
 // Among equal synthesis counts prefer fewer scarce, unscoutable and high-rank starting materials.
-const burden=m=>[m.no>573?1:0,m.places.length?0:1,m.rank||10];
+const burden=m=>[m.extra&&m.extra!==m.skill&&m.places.length&&bit(m.extra)?1:0,m.no>573?1:0,m.places.length?0:1,m.rank||10];
 const sumBurden=(a,b)=>a.map((v,i)=>v+b[i]);
 const cmpBurden=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0};
 const better=(a,b)=>!b||a.cost<b.cost||(a.cost===b.cost&&(cmpBurden(a.burden,b.burden)<0||(cmpBurden(a.burden,b.burden)===0&&a.plus>b.plus)));
